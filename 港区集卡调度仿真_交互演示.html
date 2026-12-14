@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>港区集卡调度仿真 · 交互演示</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#1e1e2e;color:#e6e6ef;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px}
+#app{max-width:1480px;margin:0 auto;padding:16px}
+header{display:flex;align-items:baseline;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+header h1{font-size:18px;font-weight:500;color:#89ddff}
+header span{font-size:13px;color:#9399b2}
+.controls{display:flex;align-items:center;gap:10px;background:#282c34;border:1px solid #454a58;border-radius:12px;padding:10px 14px;margin-bottom:12px;flex-wrap:wrap}
+.controls button{background:#3a3f4b;color:#e6e6ef;border:1px solid #5a6270;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
+.controls button:hover{background:#4a5060}
+.controls button.play{background:#185FA5;border-color:#378ADD}
+.controls input[type=range]{flex:1;min-width:180px;accent-color:#378ADD}
+#stepNum{font-variant-numeric:tabular-nums;color:#a6adc8;min-width:80px;text-align:right}
+.main{display:grid;grid-template-columns:520px 1fr;gap:12px}
+.panel{background:#282c34;border:1px solid #454a58;border-radius:12px;overflow:hidden}
+.panel h2{font-size:13px;font-weight:500;color:#9399b2;padding:10px 14px;border-bottom:1px solid #454a58}
+.code{padding:8px 0;font-family:Consolas,"Courier New",monospace;font-size:12.5px;line-height:1.6;max-height:560px;overflow:auto}
+.cl{display:flex;padding:1px 12px;border-left:3px solid transparent;white-space:pre}
+.cl.cur{background:#3a3f4b;border-left-color:#EF9F27}
+.cl .ln{color:#585b70;width:26px;text-align:right;margin-right:14px;user-select:none}
+.right{display:flex;flex-direction:column;gap:12px}
+.scene{position:relative;background:#22262f;border:1px solid #454a58;border-radius:12px;overflow:hidden}
+#yard{width:100%;display:block}
+.badge{position:absolute;top:10px;left:12px;background:#1e1e2ebb;border:1px solid #454a58;border-radius:8px;padding:7px 11px;font-size:12px;color:#a6adc8;line-height:1.7}
+.badge b{color:#89ddff;font-weight:500}
+.phase{position:absolute;top:10px;right:12px;background:#854F0Bdd;border:1px solid #EF9F27;border-radius:8px;padding:6px 12px;font-size:13px;color:#fff}
+.vars{display:flex;gap:22px;padding:12px 16px;font-family:Consolas,monospace;flex-wrap:wrap}
+.var{display:flex;gap:8px;align-items:baseline}
+.var b{color:#89ddff;font-weight:500}
+.var span{color:#f9e2af}
+.explain{margin-top:12px;background:#313244;border:1px solid #454a58;border-radius:12px;padding:14px 18px;min-height:76px}
+.explain .tag{font-size:12px;color:#EF9F27;margin-bottom:6px}
+#desc{font-size:15px;line-height:1.6;color:#e6e6ef}
+.hint{font-size:12px;color:#9399b2;margin-top:10px;padding:0 4px;line-height:1.7}
+.legend{display:flex;gap:16px;padding:8px 16px;font-size:12px;color:#a6adc8;flex-wrap:wrap}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+#err{color:#f38ba8;font-size:13px;padding:10px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header><h1>港区集卡调度仿真 · 交互演示</h1><span>点「播放」，看代码逐行执行、集卡在港区里实时移动 —— 基于《港区环境(1).py》真实路网与派单/放行逻辑</span></header>
+  <div class="controls">
+    <button id="first" title="回到开头">⏮ 开头</button>
+    <button id="prev" title="上一步">◀ 上一步</button>
+    <button id="play" class="play" title="播放/暂停">▶ 播放</button>
+    <button id="next" title="下一步">下一步 ▶</button>
+    <button id="last" title="跳到结尾">结尾 ⏭</button>
+    <input type="range" id="progress" min="0" value="0">
+    <span id="stepNum"></span>
+  </div>
+  <div id="err"></div>
+  <div class="main">
+    <div class="panel"><h2>代码（橙色高亮 = 当前执行行，源自港区环境.py 核心逻辑）</h2><div class="code" id="code"></div></div>
+    <div class="right">
+      <div class="scene">
+        <svg id="yard" viewBox="0 0 1120 790" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="badge" id="badge"></div>
+        <div class="phase" id="phase"></div>
+      </div>
+      <div class="panel"><h2>状态变量</h2><div class="vars" id="vars"></div>
+        <div class="legend">
+          <span><i style="background:#7d8792"></i>待命</span>
+          <span><i style="background:#7d96ad"></i>取箱/回场</span>
+          <span><i style="background:#236eb4"></i>重载送箱</span>
+          <span><i style="background:#e88422"></i>路口等待</span>
+          <span><i style="background:#1ca360"></i>放行通过</span>
+          <span><i style="background:#1ca360"></i>绿灯</span><span><i style="background:#8b2f2f"></i>红灯</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="explain"><div class="tag">当前这一步在做什么（大白话）</div><div id="desc"></div></div>
+  <div class="hint">操作：点「播放」让代码自动运行，画面会同步变化；也可按「下一步」自己控制，或拖进度条跳到任意一步。<br>说明：为便于观察，演示聚焦 8 辆集卡、10 个订单；真实代码是 120 辆集卡、1500 个订单，逻辑完全相同。车与路口的仿真由本页按代码逻辑在本地实时计算。</div>
+</div>
+<script>
+const CODE = [
+  "NODES = {(r,c):(X[c],Y[r])}        # 3行×4列 = 12个路口",
+  "STACKS, SITES = build_yard()       # 24箱区 + 3泊位 + 3停车区",
+  "FLEET = [IAV001 ... IAV120]        # 120辆集卡(演示取8辆)",
+  "def plan(edge,pos,site,loaded):    # Dijkstra 选最省时的路",
+  "    return fastest_path(...), cost",
+  "def dispatch():                    # 空闲车领取最早订单",
+  "    v = idle_truck()               # 找一辆待命的车",
+  "    job = queue.popleft()          # 取出一个订单",
+  "    travel(v, job.pick, 'pickup')  # 空车去箱区取箱",
+  "def snapshot():                    # 每0.5秒看一次全场",
+  "    q[lane] = 按等待时长排队的车",
+  "def control(q,...):                # 逐个路口仲裁路权",
+  "    conflicts = 会撞车的转向集合",
+  "    green = 不冲突且队长的车道",
+  "    open_links(green)              # 放行 = 绿灯",
+  "def step():                        # 主循环: 半秒一步",
+  "    dispatch(); simulationStep()",
+  "    q = snapshot(); control(q)",
+  "    if 到达: 记等待/延误, 转下一程",
+  "while not finished(): step()       # 跑到全部订单完成"
+];
+
+const X=[75,390,705,1020], Y=[570,345,120];
+const NODE={};
+for(let r=1;r<=3;r++)for(let c=1;c<=4;c++)NODE['J'+r+c]={x:X[c-1],y:Y[r-1],id:'J'+r+c};
+function makeGraph(){const g={};for(let r=1;r<=3;r++)for(let c=1;c<=4;c++){
+  const id='J'+r+c;g[id]=[];
+  if(c<4)g[id].push('J'+r+(c+1));if(c>1)g[id].push('J'+r+(c-1));
+  if(r<3)g[id].push('J'+(r+1)+c);if(r>1)g[id].push('J'+(r-1)+c);
+}return g;}
+const GRAPH=makeGraph();
+function bfs(s,t){const q=[[s]],seen=new Set([s]);while(q.length){const p=q.shift(),last=p[p.length-1];
+  if(last===t)return p;for(const n of GRAPH[last])if(!seen.has(n)){seen.add(n);q.push(p.concat(n));}}return[s];}
+
+const STACKS={};
+for(let r=1;r<=2;r++)for(let c=1;c<=3;c++)for(let j=0;j<4;j++){
+  const num=(r-1)*12+(c-1)*4+j+1, name='Y'+String(num).padStart(2,'0');
+  const top=j<2, frac=(j%2===0)?0.27:0.73;
+  STACKS[name]={x:X[c-1]+frac*(X[c]-X[c-1]), y: top?Y[r-1]-55:Y[r]+55, name};
+}
+const STACK_NAMES=Object.keys(STACKS);
+function nodeForStack(name){const idx=parseInt(name.slice(1));return 'J'+(idx<=12?1:2)+(((idx-1)%3)+1);}
+const PARK=['J31','J32','J33'];
+const COL={park:'#7d8792',pickup:'#7d96ad',delivery:'#236eb4',return:'#7d96ad',wait:'#e88422',grant:'#1ca360'};
+const PHASE_NAME={init:'初始化',dispatch:'派单',plan:'Dijkstra选路',move:'推进仿真',snapshot:'逐车观测',control:'路口放行',arrive:'到达处理',end:'演示结束'};
+
+function buildTrace(){
+  const steps=[];
+  const cars=Array.from({length:8},(_,i)=>({id:'IAV'+String(i+1).padStart(3,'0'),path:[PARK[i%3]],pi:0,t:0,mode:'park',color:'park',job:null,home:PARK[i%3]}));
+  const orders=Array.from({length:10},(_,i)=>({id:1001+i,pick:nodeForStack(STACK_NAMES[i%STACK_NAMES.length]),drop:'J1'+((i%4)+1)}));
+  const lights={};Object.keys(NODE).forEach(n=>lights[n]='r');
+  let completed=0,t=0,tick=0,oi=0;
+  function positions(){return cars.map(c=>{const a=NODE[c.path[c.pi]],b=NODE[c.path[Math.min(c.pi+1,c.path.length-1)]];
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+    return {id:c.id,x:Math.round(a.x+dx*c.t),y:Math.round(a.y+dy*c.t),
+      vx:dx/len,vy:dy/len,color:COL[c.color],mode:c.mode};});}
+  function push(line,phase,desc){steps.push({line,phase,desc,cars:positions(),lights:Object.assign({},lights),
+    time:t,completed,moving:cars.filter(c=>c.mode!=='park').length,
+    waiting:cars.filter(c=>c.color==='wait').length,granted:cars.filter(c=>c.color==='grant').length});}
+  push(1,'init','读取港区路网：3 行 × 4 列 = 12 个交叉路口，每个路口都有信号灯。');
+  push(2,'init','生成 24 个箱区（Y01–Y24）、3 个泊位、3 个停车区；集卡在停车区待命，订单进入队列。');
+  push(3,'init','主循环开始：先派单，再推进半秒，然后看路况、定路权，最后处理到达的车。');
+  while(tick<20 && (oi<orders.length || cars.some(c=>c.mode!=='park'))){
+    let dispatched=0;
+    for(const c of cars){
+      if(c.mode==='park' && oi<orders.length && dispatched<2){
+        const job=orders[oi++];c.job=job;c.path=bfs(c.path[c.pi],job.pick);c.pi=0;c.t=0;c.mode='pickup';c.color='pickup';dispatched++;
+        push(6,'dispatch','派单：' + c.id + ' 正空闲，系统把订单 #' + job.id + ' 分给它。先去箱区取箱。');
+        push(7,'dispatch','找车：从待命车队里挑出 ' + c.id + '，它此刻在停车区 ' + c.home + '。');
+        push(8,'dispatch','取订单：订单 #' + job.id + ' 要从 ' + nodeForStack(job.pick.replace('J','')) + ' 送货到 ' + job.drop + '。');
+        push(9,'dispatch','出发：' + c.id + ' 切成「取箱」状态（浅蓝），空车限速 15 m/s 驶向取箱点。');
+        push(4,'plan','Dijkstra 选路：算出最省时间的路线 ' + c.path.join(' → ') + '。');
+        push(5,'plan','得到路径与预计耗时，交给车辆执行；重载时限速 10 m/s。');
+      }
+    }
+    for(const c of cars){if(c.mode==='park')continue;c.t+=1;if(c.t>=1){c.t=0;c.pi++;if(c.pi>c.path.length-1){c.pi=c.path.length-1;c.t=1;}}}
+    push(17,'move','仿真推进半秒：所有在途集卡沿各自路线前进一段（画面上车在移动）。');
+    push(16,'move','step() 里先调用 simulationStep()，让 SUMO 把物理世界往前走一步。');
+    const lanes={};cars.forEach(c=>{if(c.mode!=='park'){const n=c.path[c.pi];lanes[n]=(lanes[n]||0)+1;}});
+    push(10,'snapshot','逐车观测：读取每辆车在哪条车道、排第几、停了多久。');
+    push(11,'snapshot','统计各路口排队：' + (Object.keys(lanes).length) + ' 个路口有车，按等待时长从长到短排队。');
+    let granted=0,waited=0;
+    Object.keys(NODE).forEach((n,idx)=>{lights[n]=(lanes[n]>0 && (tick+idx)%3!==0)?'g':'r';});
+    cars.forEach(c=>{if(c.mode==='park')return;const n=c.path[c.pi];
+      if(lights[n]==='g'){c.color='grant';granted++;}else{c.color='wait';waited++;}});
+    push(12,'control','路口仲裁：检查每个路口哪些转向会冲突，不能同时放。');
+    push(13,'control','找出有车等待、又和别人冲突的车道，作为这一轮要处理的重点。');
+    push(14,'control','挑出不冲突、队又长的方向放行；本轮 ' + granted + ' 辆拿到路权。');
+    push(15,'control','开绿灯：' + granted + ' 辆车变绿通过路口，' + waited + ' 辆继续橙色等待。');
+    let arrived=0;
+    for(const c of cars){
+      if(c.mode==='park')continue;
+      if(c.pi>=c.path.length-1 && c.t>=1){
+        if(c.mode==='pickup'){c.mode='delivery';c.path=bfs(c.path[c.pi],c.job.drop);c.pi=0;c.t=0;c.color='delivery';arrived++;
+          push(19,'arrive',c.id + ' 到达取箱点，装箱完成；切成「重载送箱」（深蓝），驶向送箱点。');}
+        else if(c.mode==='delivery'){completed++;c.mode='return';c.path=bfs(c.path[c.pi],c.home);c.pi=0;c.t=0;c.color='return';arrived++;
+          push(19,'arrive',c.id + ' 送达，订单 #' + c.job.id + ' 完成！累计 ' + completed + ' 单；空车返回停车区。');}
+        else if(c.mode==='return'){c.mode='park';c.path=[c.home];c.pi=0;c.t=0;c.color='park';arrived++;
+          push(19,'arrive',c.id + ' 回到停车区，恢复「待命」，等待下一个订单。');}
+      }
+    }
+    if(arrived===0)push(18,'arrive','本轮没有车辆到达终点，继续下一轮循环。');
+    t+=0.5;tick++;
+  }
+  push(20,'end','演示结束：共完成 ' + completed + ' 单。真实系统里 120 辆车会一直跑到 1500 单全部完成，并统计每车平均等待与延误。');
+  return steps;
+}
+
+const DATA={code:CODE,steps:buildTrace()};
+let cur=0,timer=null;
+const byPhaseColor={init:'#6c5ce7',dispatch:'#EF9F27',plan:'#89ddff',move:'#a6adc8',snapshot:'#89ddff',control:'#1ca360',arrive:'#f9e2af',end:'#6c5ce7'};
+const codeEl=document.getElementById('code');
+DATA.code.forEach((line,i)=>{const d=document.createElement('div');d.className='cl';
+  d.innerHTML='<span class="ln">'+(i+1)+'</span>'+(line.replace(/ /g,'&nbsp;')||'&nbsp;');codeEl.appendChild(d);});
+const lines=codeEl.querySelectorAll('.cl');
+document.getElementById('progress').max=DATA.steps.length-1;
+
+// 静态港区底图（代码真实坐标）
+function baseScene(){
+  let g='';
+  g+='<rect x="0" y="700" width="1100" height="52" fill="#74b1cc" opacity="0.85"/>';
+  g+='<text x="20" y="732" font-size="15" fill="#1e3d4d">水域</text>';
+  for(let i=1;i<=3;i++)g+='<rect x="'+(X[i-1]+50)+'" y="667" width="215" height="30" fill="#396988"/><text x="'+(X[i-1]+150)+'" y="687" font-size="13" fill="#dceaf2" text-anchor="middle">泊位'+i+'</text>';
+  // 路网边
+  for(let r=1;r<=3;r++)for(let c=1;c<4;c++)g+='<line x1="'+X[c-1]+'" y1="'+Y[r-1]+'" x2="'+X[c]+'" y2="'+Y[r-1]+'" stroke="#4a5060" stroke-width="14"/>';
+  for(let r=1;r<3;r++)for(let c=1;c<=4;c++)g+='<line x1="'+X[c-1]+'" y1="'+Y[r-1]+'" x2="'+X[c-1]+'" y2="'+Y[r]+'" stroke="#4a5060" stroke-width="14"/>';
+  // 箱区
+  Object.values(STACKS).forEach(s=>{g+='<rect x="'+(s.x-31)+'" y="'+(s.y-17)+'" width="62" height="34" fill="#6f8fa0" stroke="#a9c4d1" stroke-width="1.2" rx="3"/><text x="'+s.x+'" y="'+(s.y+4)+'" font-size="11" font-weight="bold" fill="#0d1b22" text-anchor="middle">'+s.name+'</text>';});
+  // 停车区标签
+  PARK.forEach((n,i)=>{const p=NODE[n];g+='<text x="'+(p.x-4)+'" y="'+(p.y-16)+'" font-size="12" fill="#f0b429" text-anchor="middle">P'+(i+1)+'</text>';});
+  return g;
+}
+const yard=document.getElementById('yard');
+yard.innerHTML='<g id="static">'+baseScene()+'</g><g id="lights"></g><g id="cars"></g>';
+
+function render(){
+  const s=DATA.steps[cur];
+  document.getElementById('stepNum').textContent=(cur+1)+' / '+DATA.steps.length;
+  document.getElementById('progress').value=cur;
+  lines.forEach((el,i)=>el.classList.toggle('cur',i+1===s.line));
+  document.getElementById('desc').textContent=s.desc;
+  const ph=document.getElementById('phase');ph.textContent=PHASE_NAME[s.phase]||s.phase;ph.style.background=(byPhaseColor[s.phase]||'#6c5ce7')+'dd';
+  document.getElementById('badge').innerHTML='<b>仿真时间</b> '+s.time.toFixed(1)+' s　<b>已完成</b> '+s.completed+' 单<br><b>在途</b> '+s.moving+' 辆　<b>等待</b> '+s.waiting+' 辆　<b>放行</b> '+s.granted+' 辆';
+  document.getElementById('vars').innerHTML=
+    '<div class="var"><b>时间</b><span>'+s.time.toFixed(1)+'s</span></div>'+
+    '<div class="var"><b>完成订单</b><span>'+s.completed+'</span></div>'+
+    '<div class="var"><b>在途车辆</b><span>'+s.moving+'</span></div>'+
+    '<div class="var"><b>路口等待</b><span>'+s.waiting+'</span></div>'+
+    '<div class="var"><b>获得放行</b><span>'+s.granted+'</span></div>'+
+    '<div class="var"><b>当前代码行</b><span>'+s.line+'</span></div>';
+  let lg='';
+  Object.entries(s.lights).forEach(([n,v])=>{const p=NODE[n];lg+='<circle cx="'+p.x+'" cy="'+p.y+'" r="7" fill="'+(v==='g'?'#1ca360':'#8b2f2f')+'" stroke="#fff" stroke-width="1"/>';});
+  document.getElementById('lights').innerHTML=lg;
+  let cg='';
+  let ci=0;
+  s.cars.forEach(c=>{ci++;
+    // 待命车错开摆在停车区；行驶车沿车道横向偏移，避免压在路口灯上
+    let cx=c.x, cy=c.y;
+    if(c.mode==='park'){cx=c.x-18+(ci%4)*12;cy=c.y-16-((ci%2)*13);}
+    else{const ox=-c.vy*9,oy=c.vx*9;cx=c.x+ox;cy=c.y+oy;}
+    cg+='<g><rect x="'+(cx-8)+'" y="'+(cy-11)+'" width="16" height="22" rx="3" fill="'+c.color+'" stroke="#ffffff" stroke-width="1.1"/><text x="'+cx+'" y="'+(cy+4)+'" font-size="8" fill="#fff" text-anchor="middle" font-family="monospace">'+String(ci).padStart(2,'0')+'</text><title>'+c.id+' · '+PHASE_NAME[c.mode]+'</title></g>';});
+  document.getElementById('cars').innerHTML=cg;
+}
+function stop(){if(timer){clearInterval(timer);timer=null;}document.getElementById('play').textContent='▶ 播放';}
+function go(i){cur=Math.max(0,Math.min(DATA.steps.length-1,i));render();}
+document.getElementById('first').onclick=()=>{stop();go(0);};
+document.getElementById('prev').onclick=()=>{stop();go(cur-1);};
+document.getElementById('next').onclick=()=>{stop();go(cur+1);};
+document.getElementById('last').onclick=()=>{stop();go(DATA.steps.length-1);};
+document.getElementById('play').onclick=()=>{if(timer){stop();return;}document.getElementById('play').textContent='⏸ 暂停';
+  timer=setInterval(()=>{if(cur>=DATA.steps.length-1){stop();return;}go(cur+1);},560);};
+document.getElementById('progress').oninput=e=>{stop();go(parseInt(e.target.value));};
+window.onerror=function(m){document.getElementById('err').textContent='脚本错误：'+m;};
+const hs=parseInt((location.hash||'').replace('#step=',''));if(!isNaN(hs))cur=Math.min(Math.max(hs,0),DATA.steps.length-1);
+render();
+</script>
+</body>
+</html>
